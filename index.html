@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aadukalam Sports Arena - Book a court</title>
+<style>
+:root{--turf:#14532d;--turf2:#1f7a45;--chalk:#f6f8f4;--ink:#16211a;--line:#d3dbd0;--flood:#f5c518;--bad:#b3261e;--card:#fff}
+@media(prefers-color-scheme:dark){:root{--chalk:#101a14;--ink:#e9efe8;--line:#2d3d32;--card:#17241c;--turf:#2e8b57;--turf2:#3aa468}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,Segoe UI,Roboto,sans-serif;background:var(--chalk);color:var(--ink)}
+header{background:#14532d;color:#fff;padding:18px 20px;border-bottom:6px solid var(--flood);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{margin:0;font-size:1.4rem;letter-spacing:.2px}h2{margin:0 0 12px;font-size:1.1rem}
+main{max-width:920px;margin:0 auto;padding:20px;display:grid;gap:18px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px}
+label{display:block;font-weight:600;margin:10px 0 4px}input,select{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--card);color:var(--ink)}
+button{font:inherit;font-weight:600;padding:10px 16px;border:0;border-radius:8px;background:var(--turf2);color:#fff;cursor:pointer}
+button.alt{background:transparent;color:inherit;border:1px solid currentColor}button:disabled{opacity:.5;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--flood);outline-offset:2px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:12px}
+.slot{padding:10px;border:2px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);text-align:left;font-weight:500}
+.slot small{display:block;opacity:.8}.slot.peak{border-left:6px solid var(--flood)}
+.slot[aria-pressed=true]{border-color:var(--turf2);background:var(--turf2);color:#fff}
+.slot:disabled{text-decoration:line-through;opacity:.45}
+.msg{min-height:1.4em;font-weight:600}.err{color:var(--bad)}.ok{color:var(--turf2)}
+.quote{background:var(--chalk);border:1px dashed var(--turf2);border-radius:8px;padding:12px;margin-top:12px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line)}
+.hidden{display:none}.note{opacity:.8;font-size:.9rem}
+</style></head><body>
+<header><h1>Aadukalam Sports Arena, Salem</h1><div id="who"></div></header>
+<main>
+<section id="auth">
+ <h2>Log in or register</h2>
+ <div class="row">
+  <div><label for="name">Name (register only)</label><input id="name" autocomplete="name"></div>
+  <div><label for="phone">Phone, 10 digits (register only)</label><input id="phone" inputmode="numeric" autocomplete="tel"></div>
+  <div><label for="email">Email</label><input id="email" type="email" autocomplete="email"></div>
+  <div><label for="pw">Password, 8+ characters</label><input id="pw" type="password" autocomplete="current-password"></div>
+ </div>
+ <p><button id="login">Log in</button> <button id="register" class="alt">Register</button></p>
+ <div class="msg" id="authmsg" role="status"></div>
+</section>
+
+<section id="book" class="hidden">
+ <h2>Book a court</h2>
+ <div class="row">
+  <div><label for="court">Court</label><select id="court"></select></div>
+  <div><label for="date">Date</label><input id="date" type="date"></div>
+ </div>
+ <p class="note">Open 6 AM to 10 PM. Hours marked with a yellow edge are evening rate (6 PM onwards). Pick up to 4 hours.</p>
+ <div class="slots" id="slots"></div>
+ <div class="quote hidden" id="quote"></div>
+ <p><button id="confirm" disabled>Confirm booking</button></p>
+ <div class="msg" id="bookmsg" role="status"></div>
+</section>
+
+<section id="mine" class="hidden"><h2>My bookings</h2><div id="mylist"></div></section>
+
+<section id="staff" class="hidden"><h2>Staff: all bookings for a day</h2>
+ <label for="sdate">Date</label><input id="sdate" type="date" style="max-width:220px"><div id="slist"></div></section>
+</main>
+<script src="quote.js"></script>
+<script>
+const $=id=>document.getElementById(id);let me=null,picked=new Set(),courts=[];
+const rupee=ArenaQuote.formatRupee;
+async function api(path,opt={}){const r=await fetch("/api"+path,{headers:{"Content-Type":"application/json"},credentials:"same-origin",...opt});
+ const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Something went wrong");return j}
+const say=(el,t,bad)=>{$(el).textContent=t;$(el).className="msg "+(bad?"err":"ok")};
+const today=()=>{const d=new Date(Date.now()+330*60000);return d.toISOString().slice(0,10)};
+function cell(tr,text){const td=document.createElement("td");td.textContent=text;tr.appendChild(td);return td}
+
+async function enter(){
+ try{me=await api("/me")}catch{me=null}
+ $("auth").classList.toggle("hidden",!!me);
+ for(const s of["book","mine"])$(s).classList.toggle("hidden",!me);
+ $("staff").classList.toggle("hidden",!(me&&me.role==="staff"));
+ $("who").textContent="";
+ if(!me)return;
+ const b=document.createElement("button");b.className="alt";b.style.color="#fff";b.textContent="Log out";
+ b.onclick=async()=>{await api("/logout",{method:"POST"});location.reload()};
+ $("who").append(me.name+" ",b);
+ courts=await api("/courts");$("court").replaceChildren(...courts.map(c=>new Option(c.name,c.id)));
+ $("date").min=$("sdate").min=today();$("date").value=$("sdate").value=today();
+ await refresh();if(me.role==="staff")await loadStaff();
+}
+async function creds(path){
+ try{const body={email:$("email").value,password:$("pw").value};
+  if(path==="/register"){body.name=$("name").value;body.phone=$("phone").value}
+  await api(path,{method:"POST",body:JSON.stringify(body)});await enter()}
+ catch(e){say("authmsg",e.message,true)}}
+$("login").onclick=()=>creds("/login");$("register").onclick=()=>creds("/register");
+
+async function loadSlots(){
+ picked.clear();await showQuote();
+ try{const a=await api(`/availability?court_id=${$("court").value}&date=${$("date").value}`);
+  $("slots").replaceChildren(...a.slots.map(s=>{const b=document.createElement("button");b.className="slot"+(s.hour>=18?" peak":"");
+   b.setAttribute("aria-pressed","false");b.disabled=!s.free;
+   b.append(s.label);const sm=document.createElement("small");sm.textContent=s.free?rupee(s.price):"Not available";b.append(sm);
+   b.onclick=()=>{if(picked.has(s.hour))picked.delete(s.hour);else if(ArenaQuote.canAdd(picked,s.hour))picked.add(s.hour);else{say("bookmsg","You can pick at most 4 hours",true);return}b.setAttribute("aria-pressed",picked.has(s.hour));showQuote()};return b}));
+ }catch(e){say("bookmsg",e.message,true)}}
+async function showQuote(){
+ const q=$("quote");$("confirm").disabled=true;
+ if(!picked.size){q.classList.add("hidden");return}
+ try{const r=await api("/quote",{method:"POST",body:JSON.stringify({court_id:+$("court").value,date:$("date").value,hours:[...picked]})});
+  q.replaceChildren();q.classList.remove("hidden");
+  for(const l of r.lines){const p=document.createElement("div");p.textContent=ArenaQuote.describeLine(l);q.append(p)}
+  const t=document.createElement("strong");t.textContent="Total: "+rupee(r.total);q.append(t);$("confirm").disabled=false;say("bookmsg","");
+ }catch(e){q.classList.add("hidden");say("bookmsg",e.message,true)}}
+$("court").onchange=$("date").onchange=loadSlots;
+$("confirm").onclick=async()=>{
+ try{const r=await api("/bookings",{method:"POST",body:JSON.stringify({court_id:+$("court").value,date:$("date").value,hours:[...picked]})});
+  say("bookmsg",`Booking confirmed. Total ${rupee(r.quote.total)}.`);}catch(e){say("bookmsg",e.message,true)}
+ await refresh();};
+async function refresh(){await loadSlots();await loadMine()}
+
+async function loadMine(){
+ const rows=await api("/bookings");const box=$("mylist");
+ if(!rows.length){box.textContent="No bookings yet. Pick a court and hour above.";return}
+ const t=document.createElement("table");const h=t.createTHead().insertRow();
+ for(const x of["Date","Court","Time","Price","Status",""]){const th=document.createElement("th");th.textContent=x;h.appendChild(th)}
+ const tb=t.createTBody();
+ for(const b of rows){const tr=tb.insertRow();cell(tr,b.date);cell(tr,b.court);cell(tr,b.label);cell(tr,rupee(b.price));cell(tr,b.status);
+  const td=tr.insertCell();if(b.status==="confirmed"){const c=document.createElement("button");c.className="alt";c.textContent="Cancel";
+   c.onclick=async()=>{if(!confirm("Cancel this booking?"))return;try{await api("/bookings/"+b.id,{method:"DELETE"})}catch(e){say("bookmsg",e.message,true)}await refresh()};td.append(c)}}
+ box.replaceChildren(t)}
+
+async function loadStaff(){
+ const rows=await api("/staff/bookings?date="+$("sdate").value);const box=$("slist");
+ if(!rows.length){box.textContent="No bookings on this day.";return}
+ const t=document.createElement("table");const h=t.createTHead().insertRow();
+ for(const x of["Court","Time","Customer","Phone","Price"]){const th=document.createElement("th");th.textContent=x;h.appendChild(th)}
+ const tb=t.createTBody();for(const b of rows){const tr=tb.insertRow();cell(tr,b.court);cell(tr,b.label);cell(tr,b.customer);cell(tr,b.phone);cell(tr,rupee(b.price))}
+ box.replaceChildren(t)}
+$("sdate").onchange=loadStaff;
+enter();
+</script></body></html>

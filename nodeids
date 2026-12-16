@@ -1,0 +1,15 @@
+[
+  "tests/test_app.py::test_availability_and_cancel_frees_slot",
+  "tests/test_app.py::test_availability_marks_past_hours_busy",
+  "tests/test_app.py::test_cannot_cancel_others_or_twice",
+  "tests/test_app.py::test_double_booking_blocked",
+  "tests/test_app.py::test_failed_multi_hour_booking_is_all_or_nothing",
+  "tests/test_app.py::test_health",
+  "tests/test_app.py::test_login_logout_and_protected",
+  "tests/test_app.py::test_quote_matches_booking_price",
+  "tests/test_app.py::test_quote_offpeak_vs_peak_boundary",
+  "tests/test_app.py::test_quote_rejects_bad_input",
+  "tests/test_app.py::test_register_validation_and_duplicate",
+  "tests/test_app.py::test_seed_courts",
+  "tests/test_app.py::test_staff_sees_all_bookings_for_day_customer_cannot"
+]
